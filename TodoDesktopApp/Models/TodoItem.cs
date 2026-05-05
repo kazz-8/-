@@ -1,0 +1,10 @@
+namespace TodoDesktopApp.Models;
+
+public sealed class TodoItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = string.Empty;
+    public bool IsDone { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? DueDate { get; set; }
+}
