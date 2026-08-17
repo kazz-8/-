@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using System.Windows.Input;
 using TodoDesktopApp.Commands;
 using TodoDesktopApp.Models;
@@ -9,20 +8,31 @@ namespace TodoDesktopApp.ViewModels;
 
 public sealed class MainViewModel : ViewModelBase
 {
-    private readonly TodoStorageService _storageService = new();
+    private readonly ITodoStorageService _storageService;
+    private readonly IUserInteractionService _userInteraction;
     private string _newTaskTitle = string.Empty;
 
-    public MainViewModel()
+    public MainViewModel(
+        ITodoStorageService storageService,
+        IUserInteractionService userInteraction)
     {
+        _storageService = storageService;
+        _userInteraction = userInteraction;
+
         AddTaskCommand = new RelayCommand(_ => AddTask(), _ => !string.IsNullOrWhiteSpace(NewTaskTitle));
         DeleteTaskCommand = new RelayCommand(DeleteTask);
         ToggleDoneCommand = new RelayCommand(_ => SaveTasks());
 
-        var loaded = _storageService.Load()
-            .OrderByDescending(t => t.CreatedAt)
-            .Select(t => new TodoItemViewModel(t));
+        var loadResult = _storageService.Load();
+        if (!loadResult.IsSuccess)
+        {
+            _userInteraction.ShowError(loadResult.ErrorMessage ?? "タスクを読み込めませんでした。");
+            return;
+        }
 
-        foreach (var item in loaded)
+        foreach (var item in loadResult.Tasks
+                     .OrderByDescending(t => t.CreatedAt)
+                     .Select(t => new TodoItemViewModel(t)))
         {
             Tasks.Add(item);
         }
@@ -71,13 +81,8 @@ public sealed class MainViewModel : ViewModelBase
 
     private void DeleteTask(object? parameter)
     {
-        if (parameter is not TodoItemViewModel item)
-        {
-            return;
-        }
-
-        var result = MessageBox.Show($"「{item.Title}」を削除しますか？", "確認", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (result != MessageBoxResult.Yes)
+        if (parameter is not TodoItemViewModel item ||
+            !_userInteraction.ConfirmDelete(item.Title))
         {
             return;
         }
@@ -88,6 +93,10 @@ public sealed class MainViewModel : ViewModelBase
 
     private void SaveTasks()
     {
-        _storageService.Save(Tasks.Select(t => t.ToModel()));
+        var result = _storageService.Save(Tasks.Select(t => t.ToModel()));
+        if (!result.IsSuccess)
+        {
+            _userInteraction.ShowError(result.ErrorMessage ?? "タスクを保存できませんでした。");
+        }
     }
 }
